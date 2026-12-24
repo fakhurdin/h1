@@ -33,7 +33,7 @@ var P='/auth/handoff/consent';
 var ALLOW='http://www.doordash.com/androidrules/';
 
 function dl(V){
-  return 'intent://www.doordash.com'+P+'?redirect_uri='+enc(V)+'&dd_context=poc#Intent;scheme=https;package=com.dd.doordash;end';
+  return 'doordash://x'+P+'?redirect_uri='+enc(V)+'&dd_context=poc';
 }
 function row(out,label,V,cls){
   var a=document.createElement('a'); a.className='link '+(cls||''); a.href=dl(V); a.textContent=label;
