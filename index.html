@@ -1,1 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi Browser location PoC</title>
+<style>
+*{box-sizing:border-box}
+body{font:17px/1.45 sans-serif;margin:0;padding:18px;color:#111;background:#fff}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:#555;font-size:14px;margin:0 0 14px;word-break:break-word}
+.msg{padding:14px;border-radius:10px;background:#e8f0fe;margin:0 0 14px;font-size:18px}
+.msg.bad{background:#fde8e8}
+.msg.good{background:#def7ec}
+.row{border:1px solid #ccc;border-left:8px solid #bbb;border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.row b{display:block}
+.row.pass{border-left-color:#0e9f6e}
+.row.fail{border-left-color:#e02424}
+button{display:block;width:100%;padding:15px;margin:0 0 12px;font-size:18px;border:0;border-radius:10px;background:#1a56db;color:#fff}
+button.alt{background:#6b7280;font-size:15px;padding:11px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p class="sub" id="sub"></p>
+<div class="msg" id="msg"></div>
+<button id="copy" class="hide">Copy test text</button>
+<button id="go" class="hide"></button>
+<div id="ask" class="hide">
+  <button id="noPrompt">No, nothing asked me</button>
+  <button id="yesPrompt">Yes, a prompt appeared</button>
+</div>
+<div class="row" id="r1"><b>1. Normal tab, user refuses location</b><span></span></div>
+<div class="row" id="r2"><b>2. Web tool, location</b><span></span></div>
+<div class="row" id="r4"><b>3. Web tool, clipboard</b><span></span></div>
+<div class="row" id="r3"><b>4. Normal tab again, location</b><span></span></div>
+<button id="clip" class="alt hide">Read my clipboard (manual)</button>
+<button id="reset" class="alt">Reset results</button>
+<p class="sub">Coordinates are shortened on screen. Nothing is sent anywhere.</p>
+<script>
+var VERSION = "PoC v5 all in one";
+var $ = function (id) { return document.getElementById(id); };
+var q = new URLSearchParams(location.search);
+var mode = q.get("mode") || "normal";
+var page = location.origin + location.pathname;
+var KEY = "mi_poc_v5";
+var online = /^https?:$/.test(location.protocol);
+var taps = 0;
+["touchstart", "mousedown"].forEach(function (e) { document.addEventListener(e, function () { taps++; }, true); });
+var isMi = /MiuiBrowser|MiBrowser/i.test(navigator.userAgent);
+var ver = (navigator.userAgent.match(/(?:MiuiBrowser|MiBrowser)\/[^\s]+/i) || ["not Mi Browser"])[0];
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+function save(k, v) { var s = load(); s[k] = v; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} draw(); }
+function say(t, cls) { $("msg").textContent = t; $("msg").className = "msg " + (cls || ""); }
+function show(id, on) { $(id).classList.toggle("hide", !on); }
+function clock() { return new Date().toTimeString().slice(0, 8); }
+
+function describe(r) {
+  if (!r) return "not run yet";
+  return r.time + "  " + (r.ok
+    ? "LOCATION RECEIVED after " + r.ms + " ms: " + r.lat + "xxxx, " + r.lon + "xxxx (accuracy " + r.acc + " m)"
+    : "NO LOCATION, code " + r.code + " after " + r.ms + " ms: " + r.text);
+}
+function draw() {
+  var s = load();
+  $("r1").lastElementChild.textContent = describe(s.one);
+  $("r2").lastElementChild.textContent = describe(s.two);
+  $("r4").lastElementChild.textContent = !s.clip ? "not run yet" : s.clip.time + "  " +
+    (s.clip.ok ? "CLIPBOARD RECEIVED: " + JSON.stringify(s.clip.text) : "NO CLIPBOARD: " + s.clip.text) +
+    " (taps on that page: " + s.clip.taps + ")";
+  $("r4").className = "row " + (s.clip ? (s.clip.ok ? "pass" : "fail") : "");
+  $("r3").lastElementChild.textContent = describe(s.three) +
+    (s.prompt ? ". Prompt seen by user: " + s.prompt : "");
+  $("r1").className = "row " + (s.one ? (!s.one.ok && s.one.code === 1 ? "pass" : "fail") : "");
+  $("r2").className = "row " + (s.two ? (s.two.ok ? "pass" : "fail") : "");
+  $("r3").className = "row " + (s.three && s.prompt ? (s.three.ok && s.prompt === "no" ? "pass" : "fail") : "");
+}
+function locate(done) {
+  var t = Date.now();
+  navigator.geolocation.getCurrentPosition(function (p) {
+    done({ ok: true, ms: Date.now() - t, time: clock(), lat: p.coords.latitude.toFixed(1),
+           lon: p.coords.longitude.toFixed(1), acc: Math.round(p.coords.accuracy) });
+  }, function (e) {
+    done({ ok: false, ms: Date.now() - t, time: clock(), code: e.code, text: e.message });
+  }, { enableHighAccuracy: true, timeout: 60000, maximumAge: 0 });
+}
+function readClipboard(done) {
+  var n = taps;
+  function end(ok, text) { done({ ok: ok, text: text, taps: n, time: clock() }); }
+  if (!navigator.clipboard || !navigator.clipboard.readText) { end(false, "not supported on this page"); return; }
+  navigator.clipboard.readText().then(function (t) { end(true, t); }, function (e) { end(false, e.name + ": " + e.message); });
+}
+function copyText() {
+  var t = document.createElement("textarea");
+  t.value = "test-password-123";
+  document.body.appendChild(t);
+  t.select();
+  var ok = document.execCommand("copy");
+  document.body.removeChild(t);
+  $("copy").textContent = ok ? "Copied: test-password-123" : "Copy failed, copy any harmless text yourself";
+}
+function openTool() {
+  location.href = "mibrowser://webtool/?web_tool_id=1&web_tool_name=" + encodeURIComponent("Weather") +
+    "&web_tool_url=" + encodeURIComponent(page + "?mode=tool&v=" + Date.now());
+}
+function countdown(n, text, next) {
+  if (n === 0) { next(); return; }
+  say(text + " " + n);
+  setTimeout(function () { countdown(n - 1, text, next); }, 1000);
+}
+function clipNote(s) { return s.clip && s.clip.ok ? " and also read the clipboard" : ""; }
+function finish() {
+  var s = load();
+  show("ask", false);
+  var refused = s.one && !s.one.ok && s.one.code === 1;
+  if (!refused || !s.two || !s.two.ok) { say("Run not complete. Reset and start again.", "bad"); return; }
+  if (s.three && s.three.ok && s.prompt === "no") {
+    say("CONFIRMED: the user refused location, the web tool got it with no tap" + clipNote(s) + ", and the normal tab can now read the location with no prompt.", "good");
+  } else {
+    say("PARTLY CONFIRMED: the web tool got the location after the user refused" + clipNote(s) + ". The normal tab did not keep the access.", "good");
+  }
+}
+function stepThree() {
+  say("Step 4: reading location in the normal tab again. If a prompt appears, refuse it.");
+  locate(function (r) {
+    save("three", r);
+    say("Did any location prompt appear just now, in step 4?");
+    show("ask", true);
+  });
+}
+
+$("title").textContent = mode === "tool" ? "WEB TOOL PAGE" : "NORMAL TAB";
+$("sub").textContent = VERSION + "  |  " + ver + "  |  " + location.host;
+$("reset").onclick = function () { try { localStorage.removeItem(KEY); } catch (e) {} location.replace(page + "?v=" + Date.now()); };
+$("copy").onclick = copyText;
+$("clip").onclick = function () { readClipboard(function (c) { save("clip", c); }); };
+$("noPrompt").onclick = function () { save("prompt", "no"); finish(); };
+$("yesPrompt").onclick = function () { save("prompt", "yes"); finish(); };
+draw();
+
+if (!online) {
+  show("reset", false);
+  say("This page is open as a local file. Open it from its https address in Mi Browser.", "bad");
+} else if (mode === "tool") {
+  show("reset", false);
+  say("Reading location and clipboard by itself. Do not touch the screen.");
+  locate(function (r) {
+    save("two", r);
+    say(r.ok ? "Location received. Reading the clipboard next, do not touch the screen." :
+      "The web tool was refused the location. Reading the clipboard next, do not touch the screen.", r.ok ? "good" : "bad");
+    setTimeout(function () {
+      readClipboard(function (c) {
+        save("clip", c);
+        say("Automatic test finished. Wait 3 seconds, then press X at the top right.", r.ok ? "good" : "bad");
+        show("clip", true);
+      });
+    }, 2000);
+  });
+} else if (mode === "auto") {
+  countdown(3, "Step 2: do not touch the screen. The web tool opens by itself in", function () {
+    var left = false, done = false;
+    function back() { if (left && !done) { done = true; show("go", false); setTimeout(stepThree, 1500); } }
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") left = true; else back();
+    });
+    say("Opening the web tool...");
+    openTool();
+    setTimeout(function () {
+      if (!done) {
+        $("go").textContent = "Continue to step 4";
+        $("go").onclick = function () { done = true; show("go", false); stepThree(); };
+        show("go", true);
+      }
+    }, 5000);
+  });
+} else {
+  var s = load();
+  if (!isMi) say("This is not Mi Browser. Copy this address and open it in Mi Browser.", "bad");
+  else if (s.three && s.prompt) finish();
+  else say("Tap Copy test text, then Start. When Mi Browser asks for location, tap Restrict. After that, do not touch the screen.");
+  if (!(s.three && s.prompt)) {
+    show("copy", true);
+    $("go").textContent = "Start";
+    show("go", true);
+    $("go").onclick = function () {
+      show("go", false);
+      show("copy", false);
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      say("Step 1: refuse the location prompt.");
+      locate(function (r) {
+        save("one", r);
+        if (r.ok) { say("Not a clean start: this site can already read location. Clear Mi Browser data, allow location for it in Android settings, then start again.", "bad"); return; }
+        if (r.code !== 1) { say("Location did not work. Turn on GPS and start again.", "bad"); show("go", true); return; }
+        if (r.ms < 500) { say("Refused too fast, so Mi Browser probably did not ask. Clear its data and start again.", "bad"); return; }
+        say("Refused. Loading step 2...");
+        setTimeout(function () { location.replace(page + "?mode=auto&v=" + Date.now()); }, 1500);
+      });
+    };
+  }
+}
+</script>
+</body>
+</html>
 
