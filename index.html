@@ -46,8 +46,8 @@ function readLocation() {
   log("LOCATION: asking...");
   var t = Date.now();
   navigator.geolocation.getCurrentPosition(function (p) {
-    log("LOCATION OK after " + (Date.now() - t) + " ms: " + p.coords.latitude + ", " +
-        p.coords.longitude + " (within " + Math.round(p.coords.accuracy) + " m)");
+    log("LOCATION OK after " + (Date.now() - t) + " ms: " + p.coords.latitude.toFixed(1) + "xxxxx, " +
+        p.coords.longitude.toFixed(1) + "xxxxx (hidden here, page got it within " + Math.round(p.coords.accuracy) + " m)");
   }, function (e) {
     log("LOCATION FAILED, code " + e.code + ": " + e.message);
   }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
@@ -65,8 +65,15 @@ function readClipboard() {
 
 document.getElementById("loc").onclick = readLocation;
 document.getElementById("clip").onclick = readClipboard;
-log("secure page: " + window.isSecureContext);
-if (inTool) readLocation();
+var ua = navigator.userAgent;
+var mi = ua.match(/(?:MiuiBrowser|MiBrowser)\/[\d.]+[^\s]*/i);
+var cr = ua.match(/Chrome\/[\d.]+/);
+log("page opened in: " + (mi ? mi[0] : "NOT MI BROWSER?") + " / " + (cr ? cr[0] : "unknown engine"));
+log("site: " + location.origin);
+if (inTool) {
+  readLocation();
+  setTimeout(function () { log("Clipboard try with no tap:"); readClipboard(); }, 4000);
+}
 if (mode === "auto") {
   log("AUTO: opening the web tool in 2 seconds, do not touch the screen");
   setTimeout(function () { location.href = toolLink; }, 2000);
