@@ -1,46 +1,76 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Watsons HK app check</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi Browser web tool test</title>
 <style>
-body{font:16px/1.5 Arial,sans-serif;margin:0;padding:20px;color:#17212b;background:#fff;max-width:560px}
-h1{font-size:21px;margin:0 0 8px}a.btn,button{display:block;width:100%;box-sizing:border-box;margin:12px 0;padding:14px;font-size:16px;text-align:center;border:0;border-radius:8px;background:#1f3a4d;color:#fff;text-decoration:none}
-.row{border-top:1px solid #ccd5dc;padding:12px 0}.row b{display:block}.yes{color:#0a6b2d}.no{color:#a3201a}
-video{width:100%;max-height:220px;background:#000;display:none;margin-top:8px}small{color:#51606c}
-</style></head><body>
-<h1>Watsons HK app check</h1>
-<p>Own phone and own account only. This page shows results on the screen. It sends nothing anywhere.</p>
-<div id="start"><a class="btn" id="open" href="#">Open this page in the Watsons app</a>
-<small>Open this page in Chrome first, then tap the button.</small></div>
-<div id="tests" hidden>
-<div class="row"><b>1. Opened inside the app</b><span id="r1">Checking</span></div>
-<div class="row"><b>2. Location given with no question</b><span id="r2">Not run</span><button id="b2">Test location</button></div>
-<div class="row"><b>3. Camera given with no question</b><span id="r3">Not run</span><button id="b3">Test camera</button><video id="v" playsinline muted autoplay></video></div>
-<div class="row"><b>4. Microphone given with no question</b><span id="r4">Not run</span><button id="b4">Test microphone</button></div>
-<small>If a question appears, write down who asks: the phone (Android) or a web page.</small></div>
+body{font:17px/1.5 sans-serif;margin:20px;color:#111;background:#fff}
+a.btn,button{display:block;width:100%;box-sizing:border-box;padding:14px;margin:12px 0;font-size:17px;text-align:center;border:0;border-radius:8px;background:#1a56db;color:#fff;text-decoration:none}
+pre{white-space:pre-wrap;word-break:break-word;background:#f1f3f5;padding:12px;border-radius:8px;min-height:120px}
+</style>
+</head>
+<body>
+<h2 id="h"></h2>
+<div id="links"></div>
+<button id="loc">Read my location</button>
+<button id="clip">Read my clipboard</button>
+<pre id="out"></pre>
+<p>Everything stays on this page. Nothing is sent anywhere.</p>
 <script>
-var $=function(i){return document.getElementById(i)};
-var q=new URLSearchParams(location.search), inapp=q.get('in')==='1';
-// "?in=1" matters: the app adds "&WaitingRoomAccessToken=" to the end of the address
-var self=location.origin+location.pathname+'?in=1';
-$('open').href='watsonshk://wtchk/INAPPURL/?url='+encodeURIComponent(self);
-function out(id,ok,t){$(id).className=ok?'yes':'no';$(id).textContent=t}
-if(inapp){
-  $('start').hidden=true;$('tests').hidden=false;
-  var wv=/; wv\)/.test(navigator.userAgent);
-  out('r1',wv,wv?'YES. This is the in-app browser.':'NO. This is a normal browser, not the app.');
+var here = location.origin + location.pathname;
+var mode = new URLSearchParams(location.search).get("mode");
+var inTool = mode === "tool";
+var toolLink = "mibrowser://webtool/?web_tool_id=1&web_tool_name=" + encodeURIComponent("Weather") +
+               "&web_tool_url=" + encodeURIComponent(here + "?mode=tool");
+var out = document.getElementById("out");
+function log(s) { out.textContent += new Date().toTimeString().slice(0, 8) + "  " + s + "\n"; }
+
+document.getElementById("h").textContent = inTool ? "TEST: opened as web tool" : "CONTROL: normal page";
+if (!inTool) {
+  var a = document.createElement("a");
+  a.className = "btn";
+  a.textContent = "Open as web tool";
+  a.href = toolLink;
+  document.getElementById("links").appendChild(a);
+  var b = document.createElement("a");
+  b.className = "btn";
+  b.textContent = "Show the no-tap test link";
+  b.href = "#";
+  b.onclick = function () { log("Paste in the address bar: " + here + "?mode=auto"); return false; };
+  document.getElementById("links").appendChild(b);
 }
-function secs(t){return ((Date.now()-t)/1000).toFixed(1)+' s'}
-$('b2').onclick=function(){var t=Date.now();$('r2').textContent='Waiting';
-  navigator.geolocation.getCurrentPosition(function(p){
-    out('r2',true,'YES after '+secs(t)+'. About '+p.coords.latitude.toFixed(1)+', '+p.coords.longitude.toFixed(1)+' (rounded), accuracy '+Math.round(p.coords.accuracy)+' m');
-  },function(e){out('r2',false,'NO after '+secs(t)+'. '+e.message)},{enableHighAccuracy:true,timeout:20000})};
-function media(id,c){var t=Date.now();$(id).textContent='Waiting';
-  if(!navigator.mediaDevices){out(id,false,'NO. Page is not on https.');return}
-  navigator.mediaDevices.getUserMedia(c).then(function(s){
-    out(id,true,'YES after '+secs(t)+'. Stops by itself in 5 seconds. Nothing is recorded.');
-    if(c.video){$('v').style.display='block';$('v').srcObject=s}
-    setTimeout(function(){s.getTracks().forEach(function(x){x.stop()});$('v').style.display='none'},5000);
-  }).catch(function(e){out(id,false,'NO after '+secs(t)+'. '+e.name)})}
-$('b3').onclick=function(){media('r3',{video:true})};
-$('b4').onclick=function(){media('r4',{audio:true})};
-</script></body></html>
+
+function readLocation() {
+  if (!navigator.geolocation) { log("LOCATION: not supported"); return; }
+  log("LOCATION: asking...");
+  var t = Date.now();
+  navigator.geolocation.getCurrentPosition(function (p) {
+    log("LOCATION OK after " + (Date.now() - t) + " ms: " + p.coords.latitude + ", " +
+        p.coords.longitude + " (within " + Math.round(p.coords.accuracy) + " m)");
+  }, function (e) {
+    log("LOCATION FAILED, code " + e.code + ": " + e.message);
+  }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+}
+
+function readClipboard() {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { log("CLIPBOARD: not supported"); return; }
+  log("CLIPBOARD: asking...");
+  navigator.clipboard.readText().then(function (t) {
+    log("CLIPBOARD OK: " + JSON.stringify(t));
+  }, function (e) {
+    log("CLIPBOARD FAILED: " + e.name + " " + e.message);
+  });
+}
+
+document.getElementById("loc").onclick = readLocation;
+document.getElementById("clip").onclick = readClipboard;
+log("secure page: " + window.isSecureContext);
+if (inTool) readLocation();
+if (mode === "auto") {
+  log("AUTO: opening the web tool in 2 seconds, do not touch the screen");
+  setTimeout(function () { location.href = toolLink; }, 2000);
+}
+</script>
+</body>
+</html>
